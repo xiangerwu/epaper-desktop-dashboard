@@ -68,8 +68,25 @@
   .main { flex:1; display:flex; gap:2.2vmin; min-height:0; }
   .col-left { flex:1; display:flex; flex-direction:column; gap:2.2vmin; }
   .col-right { flex:1.12; display:flex; flex-direction:column; gap:2.2vmin; min-width:0; }
-  .ai-row { flex:0.85; display:flex; gap:2.2vmin; min-height:0; }
-  .ai-row > .card { flex:1; }
+  .asset-rot { flex:0.85; display:flex; min-height:0; }
+  .asset-rot > .card { flex:1; min-width:0; }
+  .asset-rot > .card[hidden] { display:none; }
+  .asset-card { display:flex; flex-direction:column; min-height:0;
+    padding:1.6vmin 2.2vmin 1.2vmin; }
+  .asset-card h2 { flex:none; margin-bottom:0.8vmin; }
+  .asset-card h2 .ttl .ic { cursor:pointer; }
+  .asset-kpi { flex:none; display:flex; align-items:baseline; justify-content:space-between;
+    gap:1.2vmin; margin-bottom:0.4vmin; }
+  .asset-total { font-size:4.2vmin; font-weight:900; line-height:1.05;
+    font-variant-numeric:tabular-nums; letter-spacing:-0.08vmin; white-space:nowrap; }
+  .asset-total small { font-size:2.2vmin; font-weight:800; margin-right:0.5vmin; }
+  .asset-deltas { display:flex; align-items:center; gap:1.0vmin;
+    font-size:2.1vmin; font-weight:700; font-variant-numeric:tabular-nums; }
+  .asset-pill { border:0.3vmin solid var(--ink); border-radius:5vmin;
+    padding:0.25vmin 1.4vmin; white-space:nowrap; }
+  .asset-wk { color:var(--mute); white-space:nowrap; }
+  .asset-chart { flex:1; min-height:0; display:flex; align-items:center; }
+  .asset-chart svg { width:100%; height:100%; display:block; overflow:visible; }
   .col-right .cal { flex:1; }
 
   .card { border:0.4vmin solid var(--ink); border-radius:2vmin; padding:2.2vmin 2.6vmin; }
@@ -270,21 +287,53 @@
     </div>
 
     <div class="col-right">
-      <div class="ai-row">
-      {% for col in ai_columns %}
-      <section class="card">
-        <h2><span class="ttl">{% if col.icon == 'claude' %}{{ ic.claude() }}{% else %}{{ ic.openai() }}{% endif %} {{ col.name }}</span><span class="age">{{ col.age }}</span></h2>
-        {% for q in col.lines %}
-        <div class="ai-item">
-          <div class="top"><span class="lab">{{ q.label }}</span><span class="pct">{% if q.pct is not none %}{{ q.pct }}%{% else %}—{% endif %}</span></div>
-          <div class="bar"><span{% if q.pct is not none %} style="width: {{ q.pct }}%"{% endif %}></span></div>
-          {% if q.detail %}<div class="sub">{{ q.detail }}</div>{% endif %}
-        </div>
-        {% else %}
-        <div class="ai-empty">{{ col.empty }}</div>
+      <div class="asset-rot">
+      {% if asset_history %}
+        {% for c in asset_history.cards %}
+        {% set g = c.svg %}
+        <section class="card asset-card" id="{{ c.id }}"{% if not loop.first %} hidden{% endif %}>
+          <h2><span class="ttl">{% if c.icon == 'fund' %}{{ ic.fund() }}{% else %}{{ ic.trend() }}{% endif %} {{ c.title }}</span><span class="age">收盤 · {{ asset_history.date_label }}</span></h2>
+          <div class="asset-kpi">
+            <div class="asset-total"><small>NT$</small>{{ c.value }}</div>
+            <div class="asset-deltas">
+              <span class="asset-pill">{{ c.day_change }}</span>
+              <span class="asset-wk">{{ c.week_change }}</span>
+            </div>
+          </div>
+          <div class="asset-chart">
+            <svg viewBox="0 0 {{ g.w }} {{ g.h }}" preserveAspectRatio="xMidYMid meet">
+              {% for t in g.ticks %}
+              <line x1="{{ g.pad_l }}" y1="{{ t.y }}" x2="{{ g.x2 }}" y2="{{ t.y }}" stroke="{% if t.is_base %}#000{% else %}#ccc{% endif %}" stroke-width="{% if t.is_base %}1.6{% else %}1.1{% endif %}"{% if not t.is_base %} stroke-dasharray="4 3"{% endif %}/>
+              <text x="{{ g.pad_l - 6 }}" y="{{ t.y + 4 }}" text-anchor="end" font-size="11.5" font-weight="700" fill="#555">{{ t.label }}</text>
+              {% endfor %}
+              <polygon points="{{ g.area }}" fill="#000" opacity="0.06"/>
+              <polyline points="{{ g.polyline }}" fill="none" stroke="#000" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+              {% for d in g.dots %}
+                {% if d.is_last %}
+                <circle cx="{{ d.x }}" cy="{{ d.y }}" r="5.2" fill="#000"/>
+                <circle cx="{{ d.x }}" cy="{{ d.y }}" r="8.2" fill="none" stroke="#000" stroke-width="1.5"/>
+                {% elif d.is_approx %}
+                <circle cx="{{ d.x }}" cy="{{ d.y }}" r="4.0" fill="#fff" stroke="#000" stroke-width="2.1"/>
+                {% else %}
+                <circle cx="{{ d.x }}" cy="{{ d.y }}" r="4.0" fill="#000"/>
+                {% endif %}
+                {% if d.label %}
+                <text x="{{ d.label_x }}" y="{{ d.label_y }}" text-anchor="{{ d.anchor }}" font-size="11" font-weight="800" fill="#000">{{ d.label }}</text>
+                {% endif %}
+              {% endfor %}
+              {% for xl in g.xlabels %}
+              <text x="{{ xl.x }}" y="{{ g.h - 4 }}" text-anchor="middle" font-size="11.5" font-weight="{% if xl.is_last %}800{% else %}600{% endif %}" fill="{% if xl.is_last %}#000{% else %}#444{% endif %}">{{ xl.label }}</text>
+              {% endfor %}
+            </svg>
+          </div>
+        </section>
         {% endfor %}
-      </section>
-      {% endfor %}
+      {% else %}
+        <section class="card asset-card">
+          <h2><span class="ttl">{{ ic.trend() }} 總額走勢</span><span class="age">無資料</span></h2>
+          <div class="ai-empty">尚無資產歷史資料</div>
+        </section>
+      {% endif %}
       </div>
 
       <div class="rot">
@@ -390,6 +439,33 @@
 
 </div>
 
+{% if asset_history %}
+<script>
+/* 右上資產折線圖輪播:總額 → 台股 → 基金,點標題左側圖示立即切換並重設計時。 */
+(function () {
+  var cards = ["cardAssetTotal", "cardAssetStock", "cardAssetFund"]
+    .map(function (id) { return document.getElementById(id); })
+    .filter(function (el) { return el; });
+  if (cards.length < 2) return;
+  var i = 0, timer = null, INTERVAL_MS = {{ rotate_seconds }} * 1000;
+  function next() {
+    cards[i].hidden = true;
+    i = (i + 1) % cards.length;
+    cards[i].hidden = false;
+    schedule();
+  }
+  function schedule() {
+    clearTimeout(timer);
+    timer = setTimeout(next, INTERVAL_MS);
+  }
+  cards.forEach(function (card) {
+    var logo = card.querySelector("h2 .ttl .ic");
+    if (logo) logo.addEventListener("click", next);
+  });
+  schedule();
+})();
+</script>
+{% endif %}
 {% if stocks or funds %}
 <script>
 /* 右下格位輪播:Steam → 台股持股 → 基金(不存在的卡片跳過),間隔取自持股設定 display.rotate_seconds。 */

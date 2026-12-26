@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from .. import cache, funds as funds_mod, holdings
+from .. import asset_history as asset_history_mod, cache, funds as funds_mod, holdings
 
 
 def _age_label(age_seconds: int | None) -> str:
@@ -135,6 +135,12 @@ def build() -> dict:
     if funds:
         funds["fx"] = _fx(fx, "USD", "1 美元", "台幣", invert=False, digits=2)
 
+    asset_c = cache.get("asset_history")
+    asset_history = asset_history_mod.build_view(
+        asset_c["payload"] if asset_c else None,
+        days=asset_history_mod.DEFAULT_DAYS,
+    )
+
     return {
         "generated_at": now.strftime("%Y/%m/%d  %H:%M"),
         "weekday": "一二三四五六日"[now.weekday()],
@@ -143,6 +149,7 @@ def build() -> dict:
         "weather_icon": _weather_icon(weather["desc"]) if weather else "cloudy",
         "air": air,
         "ai_columns": ai_columns,
+        "asset_history": asset_history,
         "routine": routine,
         "steam": steam,
         "stocks": stocks,

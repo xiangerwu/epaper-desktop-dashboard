@@ -3,8 +3,7 @@
 失敗不拖垮其他源:base.Collector.run 會吞例外並保留舊快取。
 """
 from .air import AirQualityCollector
-from .anthropic_usage import AnthropicUsageCollector
-from .codex_usage import CodexUsageCollector
+from .asset_history import AssetHistoryCollector
 from .funds import FundsCollector
 from .fx import FxCollector
 from .routine import RoutineCollector
@@ -15,13 +14,12 @@ from .weather import WeatherCollector
 COLLECTORS = [
     WeatherCollector(),
     AirQualityCollector(),
-    AnthropicUsageCollector(),
-    CodexUsageCollector(),
     RoutineCollector(),
     SteamCollector(),
     StocksCollector(),
     FundsCollector(),
     FxCollector(),
+    AssetHistoryCollector(),
 ]
 
-# OpenRouter 程式與設定保留,等看板需要顯示時再註冊。
+# Claude / Codex / OpenRouter 程式與設定保留，目前看板改顯示資產走勢故不註冊排程。
