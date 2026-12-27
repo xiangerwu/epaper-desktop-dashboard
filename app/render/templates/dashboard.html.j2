@@ -307,22 +307,24 @@
               <text x="{{ g.pad_l - 6 }}" y="{{ t.y + 4 }}" text-anchor="end" font-size="11.5" font-weight="700" fill="#555">{{ t.label }}</text>
               {% endfor %}
               <polygon points="{{ g.area }}" fill="#000" opacity="0.06"/>
-              <polyline points="{{ g.polyline }}" fill="none" stroke="#000" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+              <polyline points="{{ g.polyline }}" fill="none" stroke="#000" stroke-width="{{ g.stroke_w }}" stroke-linejoin="round" stroke-linecap="round"/>
               {% for d in g.dots %}
-                {% if d.is_last %}
-                <circle cx="{{ d.x }}" cy="{{ d.y }}" r="5.2" fill="#000"/>
-                <circle cx="{{ d.x }}" cy="{{ d.y }}" r="8.2" fill="none" stroke="#000" stroke-width="1.5"/>
-                {% elif d.is_approx %}
-                <circle cx="{{ d.x }}" cy="{{ d.y }}" r="4.0" fill="#fff" stroke="#000" stroke-width="2.1"/>
-                {% else %}
-                <circle cx="{{ d.x }}" cy="{{ d.y }}" r="4.0" fill="#000"/>
+                {% if d.show_dot %}
+                  {% if d.is_last %}
+                  <circle cx="{{ d.x }}" cy="{{ d.y }}" r="5.0" fill="#000"/>
+                  <circle cx="{{ d.x }}" cy="{{ d.y }}" r="8.0" fill="none" stroke="#000" stroke-width="1.5"/>
+                  {% elif d.is_approx %}
+                  <circle cx="{{ d.x }}" cy="{{ d.y }}" r="3.6" fill="#fff" stroke="#000" stroke-width="2.0"/>
+                  {% else %}
+                  <circle cx="{{ d.x }}" cy="{{ d.y }}" r="3.8" fill="#000"/>
+                  {% endif %}
                 {% endif %}
                 {% if d.label %}
-                <text x="{{ d.label_x }}" y="{{ d.label_y }}" text-anchor="{{ d.anchor }}" font-size="11" font-weight="800" fill="#000">{{ d.label }}</text>
+                <text x="{{ d.label_x }}" y="{{ d.label_y }}" text-anchor="{{ d.anchor }}" font-size="11" font-weight="800" fill="#000" paint-order="stroke" stroke="#fff" stroke-width="3.5" stroke-linejoin="round">{{ d.label }}</text>
                 {% endif %}
               {% endfor %}
               {% for xl in g.xlabels %}
-              <text x="{{ xl.x }}" y="{{ g.h - 4 }}" text-anchor="middle" font-size="11.5" font-weight="{% if xl.is_last %}800{% else %}600{% endif %}" fill="{% if xl.is_last %}#000{% else %}#444{% endif %}">{{ xl.label }}</text>
+              <text x="{{ xl.x }}" y="{{ g.h - 4 }}" text-anchor="{{ xl.anchor }}" font-size="11.5" font-weight="{% if xl.is_last %}800{% else %}600{% endif %}" fill="{% if xl.is_last %}#000{% else %}#444{% endif %}">{{ xl.label }}</text>
               {% endfor %}
             </svg>
           </div>

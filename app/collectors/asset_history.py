@@ -1,8 +1,8 @@
 """總資產（台股＋基金）每日歷史 collector。
 
-每天收盤後抓取 TWSE `STOCK_DAY`（台股收盤價）與 FundClear `query-five-dates`（基金淨值），
+每天收盤後抓取 TWSE `STOCK_DAY`（台股收盤價）與 FundClear 歷史淨值
+（優先 `fund-basic/query-nav-value/picture`，失敗時降級 `query-five-dates`），
 依目前持股與基金設定計算每日總額並寫入 `data/asset_history.json`。
-首次執行或歷史不足 7 個交易日時會自動跨月回填，確保 7 日折線圖立即有完整資料。
 """
 from __future__ import annotations
 
@@ -54,7 +54,7 @@ async def _fetch_twse_month(c, code: str, yyyymm01: str) -> dict[str, float]:
 
 
 async def _fetch_fund_five_dates(c, site: str, code: str) -> dict[str, float]:
-    """向 FundClear 查詢最近 5 個淨值日 → {YYYY-MM-DD: nav}。"""
+    """備援：向 FundClear 查詢最近 5 個淨值日 → {YYYY-MM-DD: nav}。"""
     body = {
         "queryType": "0",
         "searchName": code,
@@ -76,7 +76,7 @@ async def _fetch_fund_five_dates(c, site: str, code: str) -> dict[str, float]:
             return {}
         d = (r.json() or {}).get("data") or {}
     except Exception:  # noqa: BLE001 - 單檔容錯
-        log.warning("asset_history: FundClear failed for %s/%s", site, code)
+        log.warning("asset_history: FundClear five-dates failed for %s/%s", site, code)
         return {}
 
     dates = d.get("dateList") or []
@@ -98,6 +98,50 @@ async def _fetch_fund_five_dates(c, site: str, code: str) -> dict[str, float]:
     return out
 
 
+async def _fetch_fund_history(c, site: str, code: str, *, lookback_days: int = 45) -> dict[str, float]:
+    """向 FundClear 查詢近 `lookback_days` 日曆天的歷史淨值 → {YYYY-MM-DD: nav}。"""
+    now = datetime.now(holdings.TPE)
+    body = {
+        "fundCode": code,
+        "startDate": (now - timedelta(days=lookback_days)).strftime("%Y/%m/%d"),
+        "endDate": now.strftime("%Y/%m/%d"),
+    }
+    try:
+        r = await c.post(
+            FC + f"/api/{site}/fund-basic/query-nav-value/picture",
+            json=body,
+            headers={**BROWSER, **FC_HEADERS},
+            timeout=15,
+        )
+        if r.status_code == 200:
+            rows = r.json()
+            if isinstance(rows, list):
+                out: dict[str, float] = {}
+                for row in rows:
+                    dt = (row.get("navDate") or "").replace("/", "-")
+                    nav = _num(row.get("nav"))
+                    if dt and nav is not None:
+                        out[dt] = nav
+                if out:
+                    return out
+    except Exception:  # noqa: BLE001 - 單檔容錯，退回五日查詢
+        log.warning("asset_history: FundClear picture failed for %s/%s", site, code)
+
+    return await _fetch_fund_five_dates(c, site, code)
+
+
+def _recent_months(now: datetime) -> list[str]:
+    """回傳涵蓋至少近 1 個月交易日所需的 YYYYMM01 清單（由舊到新）。"""
+    m0 = now.replace(day=1)
+    m1 = (m0 - timedelta(days=1)).replace(day=1)
+    months = [m1.strftime("%Y%m01"), m0.strftime("%Y%m01")]
+    # 月初交易日極少時，多補抓前兩個月以確保湊滿 22 個交易日
+    if now.day <= 7:
+        m2 = (m1 - timedelta(days=1)).replace(day=1)
+        months.insert(0, m2.strftime("%Y%m01"))
+    return months
+
+
 class AssetHistoryCollector(Collector):
     source = "asset_history"
     interval_seconds = 12 * 3600
@@ -111,11 +155,7 @@ class AssetHistoryCollector(Collector):
         fund_list = f_cfg.get("funds") or []
 
         now = datetime.now(holdings.TPE)
-        months = [now.strftime("%Y%m01")]
-        # 月初交易日不足 7 天時，補抓上個月
-        if now.day < 14:
-            prev_month = (now.replace(day=1) - timedelta(days=1)).strftime("%Y%m01")
-            months.insert(0, prev_month)
+        months = _recent_months(now)
 
         stock_series: dict[str, dict[str, float]] = {}
         fund_series: dict[str, dict[str, float]] = {}
@@ -132,7 +172,7 @@ class AssetHistoryCollector(Collector):
             for f in fund_list:
                 code, site = f.get("fundclear_code"), f.get("site")
                 if code and site:
-                    fund_series[f["isin"]] = await _fetch_fund_five_dates(c, site, code)
+                    fund_series[f["isin"]] = await _fetch_fund_history(c, site, code)
                     await asyncio.sleep(0.35)
 
         # 外幣基金匯率（全部為 TWD 時不需查）
@@ -147,13 +187,13 @@ class AssetHistoryCollector(Collector):
             except Exception:  # noqa: BLE001 - 沿用快取匯率
                 pass
 
-        # 決定要彙整的交易日集合：取台股共同可用日期的最近 7 個交易日
+        # 取最近 DEFAULT_DAYS（約 1 個月）的台股交易日
         all_stock_dates = sorted({dt for s in stock_series.values() for dt in s})
         if not all_stock_dates:
             raise RuntimeError("無法取得台股歷史收盤價")
-        target_dates = all_stock_dates[-7:]
+        target_dates = all_stock_dates[-asset_history.DEFAULT_DAYS:]
 
-        # 備援：每檔台股最新快取價
+        # 備援：每檔最新快取價
         stocks_c = cache.get("stocks")
         fallback_stock = {
             i["code"]: i["price"]
@@ -175,7 +215,6 @@ class AssetHistoryCollector(Collector):
                 s = stock_series.get(code) or {}
                 price = s.get(dt)
                 if price is None and s:
-                    # 該檔當天若無報價，取最近前一日或最近可用日
                     earlier = [d for d in s if d <= dt]
                     price = s[max(earlier)] if earlier else s[min(s)]
                 if price is None:
